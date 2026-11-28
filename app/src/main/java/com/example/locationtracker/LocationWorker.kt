@@ -20,7 +20,8 @@ class LocationWorker(
 ) : CoroutineWorker(context, workerParams) {
 
     companion object {
-        const val SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxZf8DNvDQztUmfco2S8Me6c3xjBOMb-ctiHOfBQy79EJefJ6_j5HkeFtqXS8ameDMP/exec"
+      
+        const val SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxvzJdjkL6eS7fNQaRwInr3w7ISjMnqEeGksHQKu0hySoPov7eiKhXH7v8XSnSwvF1L/exec"
     }
 
     @SuppressLint("MissingPermission")
