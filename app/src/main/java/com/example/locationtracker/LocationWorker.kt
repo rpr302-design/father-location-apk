@@ -20,8 +20,7 @@ class LocationWorker(
 ) : CoroutineWorker(context, workerParams) {
 
     companion object {
-        // यहाँ अपना Google Apps Script Web App URL डालें
-        const val SCRIPT_URL = "https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec"
+        const val SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxZf8DNvDQztUmfco2S8Me6c3xjBOMb-ctiHOfBQy79EJefJ6_j5HkeFtqXS8ameDMP/exec"
     }
 
     @SuppressLint("MissingPermission")
