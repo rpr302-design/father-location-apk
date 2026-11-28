@@ -20,7 +20,6 @@ class LocationWorker(
 ) : CoroutineWorker(context, workerParams) {
 
     companion object {
-      
         const val SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxvzJdjkL6eS7fNQaRwInr3w7ISjMnqEeGksHQKu0hySoPov7eiKhXH7v8XSnSwvF1L/exec"
     }
 
@@ -36,7 +35,8 @@ class LocationWorker(
             ).await()
 
             if (location != null) {
-                sendToGoogleSheet(location.latitude, location.longitude)
+                val isLivePing = checkIfLivePingRequested()
+                sendToGoogleSheet(location.latitude, location.longitude, isLivePing)
                 return@withContext Result.success()
             } else {
                 return@withContext Result.retry()
@@ -47,8 +47,25 @@ class LocationWorker(
         }
     }
 
-    private fun sendToGoogleSheet(lat: Double, lng: Double) {
-        val urlString = "$SCRIPT_URL?lat=$lat&lng=$lng"
+    private fun checkIfLivePingRequested(): Boolean {
+        return try {
+            val url = URL("$SCRIPT_URL?action=check_live")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 10000
+            conn.readTimeout = 10000
+            conn.instanceFollowRedirects = true
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            body.contains("\"liveRequested\":true")
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun sendToGoogleSheet(lat: Double, lng: Double, isLive: Boolean = false) {
+        val liveParam = if (isLive) "&live=1" else ""
+        val urlString = "$SCRIPT_URL?lat=$lat&lng=$lng$liveParam"
         val url = URL(urlString)
         val connection = url.openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
