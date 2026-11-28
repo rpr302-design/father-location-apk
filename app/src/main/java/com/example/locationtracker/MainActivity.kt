@@ -33,7 +33,7 @@ class MainActivity : AppCompatActivity() {
     private val ADMIN_PASS = "2026"
 
     private var isAdminLoggedIn = false
-    private var currentTab = "home" // "home" या "admin"
+    private var currentTab = "home"
 
     private lateinit var statusText: TextView
     private lateinit var homeContainer: ScrollView
@@ -75,7 +75,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // 1. शानदार टॉप बैनर + बैक नेविगेशन बटन
         val topBanner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 28, 24, 24)
@@ -124,7 +123,6 @@ class MainActivity : AppCompatActivity() {
         topBanner.addView(subTitleText)
         rootLayout.addView(topBanner)
 
-        // 2. बीच का मुख्य कंटेंट एरिया
         val contentFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -141,7 +139,6 @@ class MainActivity : AppCompatActivity() {
         contentFrame.addView(adminContainer)
         rootLayout.addView(contentFrame)
 
-        // 3. नीचे नेविगेशन बार (होम / एडमिन)
         val bottomNav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.WHITE)
@@ -265,7 +262,6 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
         }
 
-        // लॉगिन कार्ड
         val loginCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.WHITE)
@@ -280,7 +276,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val userInput = EditText(this).apply {
-            hint = "एडमिन आईडी (रोशन)"
+            hint = "एडमिन आईडी (roshan)"
             setText(ADMIN_USER)
         }
 
@@ -295,7 +291,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 6, 0, 6)
         }
 
-        // डैशबोर्ड + टाइमलाइन मैप + लोकेशन नाम सेव करने वाला WebView
         val dashboardSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
@@ -343,7 +338,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildTimelineDashboardHtml(scriptUrl: String): String {
-        return """
+        val htmlTemplate = """
 <!DOCTYPE html>
 <html lang="hi">
 <head>
@@ -397,7 +392,7 @@ class MainActivity : AppCompatActivity() {
   </div>
 
 <script>
-const API_URL = "$scriptUrl";
+const API_URL = "__API_URL__";
 const COLORS = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777"];
 let map = L.map("map").setView([23.6352, 79.0815], 12);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
@@ -407,7 +402,7 @@ let latestPoints = [];
 async function loadData() {
   const from = document.getElementById("fromDate").value;
   const to = document.getElementById("toDate").value;
-  const url = `${API_URL}?action=dashboard&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+  const url = API_URL + "?action=dashboard&from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to);
   const res = await fetch(url);
   const data = await res.json();
   if (!data.ok) return;
@@ -448,7 +443,7 @@ function renderTimelineMap(points) {
     }
 
     dayPts.forEach(pt => {
-      const title = pt.label ? `${pt.label} (${pt.time})` : `${pt.address} (${pt.time})`;
+      const title = pt.label ? (pt.label + " (" + pt.time + ")") : (pt.address + " (" + pt.time + ")");
       L.circleMarker([pt.lat, pt.lng], { radius: 6, color: color, fillColor: color, fillOpacity: 0.9 })
         .bindPopup(title)
         .addTo(layerGroup);
@@ -472,8 +467,8 @@ function renderPointDropdown(points) {
   points.slice().reverse().forEach(p => {
     const opt = document.createElement("option");
     opt.value = p.row;
-    const tag = p.label ? `[${p.label}] ` : "";
-    opt.textContent = `Row ${p.row}: ${tag}${p.time} — ${p.address}`;
+    const tag = p.label ? ("[" + p.label + "] ") : "";
+    opt.textContent = "Row " + p.row + ": " + tag + p.time + " — " + p.address;
     sel.appendChild(opt);
   });
 }
@@ -482,7 +477,7 @@ async function saveLabel() {
   const row = document.getElementById("pointSelect").value;
   const label = document.getElementById("placeLabelInput").value;
   if (!row) return;
-  const url = `${API_URL}?action=label&row=${encodeURIComponent(row)}&label=${encodeURIComponent(label)}`;
+  const url = API_URL + "?action=label&row=" + encodeURIComponent(row) + "&label=" + encodeURIComponent(label);
   const res = await fetch(url);
   const data = await res.json();
   document.getElementById("labelMsg").innerText = data.ok ? "लोकेशन का नाम शीट में सेव हो गया!" : "नाम सेव नहीं हो सका।";
@@ -494,6 +489,7 @@ loadData();
 </body>
 </html>
 """.trimIndent()
+        return htmlTemplate.replace("__API_URL__", scriptUrl)
     }
 
     private fun startAllPermissionChecks() {
