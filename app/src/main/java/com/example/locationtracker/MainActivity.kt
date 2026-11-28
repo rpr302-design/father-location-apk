@@ -239,7 +239,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val infoNote = TextView(this).apply {
-            text = "• कम से कम 200 मीटर की दूरी चलने पर नया डेटा Google Sheet में दर्ज होगा।\n• बैकग्राउंड में ऑटोमैटिक सिंक सक्रिय है।"
+            text = "• कम से कम 200 मीटर की दूरी चलने पर नया डेटा Google Sheet में दर्ज होगा।\n• बैकग्राउंड में ऑटोमैटिक सिंक और लाइव पिंग सक्रिय है।"
             textSize = 13f
             setTextColor(Color.parseColor("#475569"))
             setPadding(0, 18, 0, 0)
@@ -299,7 +299,7 @@ class MainActivity : AppCompatActivity() {
         val webView = WebView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                1450
+                1650
             )
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -317,7 +317,13 @@ class MainActivity : AppCompatActivity() {
                     loginMsg.text = ""
                     loginCard.visibility = View.GONE
                     dashboardSection.visibility = View.VISIBLE
-                    webView.loadDataWithBaseURL(null, buildTimelineDashboardHtml(LocationWorker.SCRIPT_URL), "text/html", "UTF-8", null)
+                    webView.loadDataWithBaseURL(
+                        null,
+                        buildTimelineDashboardHtml(LocationWorker.SCRIPT_URL),
+                        "text/html",
+                        "UTF-8",
+                        null
+                    )
                 } else {
                     loginMsg.text = "गलत आईडी या पासवर्ड!"
                 }
@@ -338,7 +344,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildTimelineDashboardHtml(scriptUrl: String): String {
-        val htmlTemplate = """
+        val rawHtml = """
 <!DOCTYPE html>
 <html lang="hi">
 <head>
@@ -356,7 +362,8 @@ class MainActivity : AppCompatActivity() {
   input, select, button { padding: 8px; margin: 4px 0; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; }
   button { background: #ea580c; color: #fff; border: none; font-weight: bold; cursor: pointer; }
   button.secondary { background: #1e293b; }
-  #map { height: 320px; width: 100%; border-radius: 10px; margin-top: 8px; }
+  button.teal { background: #0f766e; }
+  #map { height: 340px; width: 100%; border-radius: 10px; margin-top: 8px; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 11px; }
   .chip { padding: 3px 8px; border-radius: 999px; color: #fff; font-weight: bold; }
 </style>
@@ -369,6 +376,17 @@ class MainActivity : AppCompatActivity() {
     <div class="card"><small>पिछले 30 दिन (माह)</small><strong id="monthKm">0 km</strong></div>
   </div>
 
+  <div class="box" style="border-left: 4px solid #0f766e;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <strong>📍 अभी पापा कहाँ हैं?</strong>
+      <button onclick="refreshCurrentLocation()">अभी रिफ्रेश करें</button>
+    </div>
+    <div id="currentLocInfo" style="margin-top:6px;font-size:12px;color:#334155;">
+      रिफ्रेश दबाकर नवीनतम लोकेशन देखें...
+    </div>
+    <div id="currentLocLink" style="margin-top:4px;"></div>
+  </div>
+
   <div class="box">
     <strong>कस्टम तारीख अंतराल (Custom Range)</strong><br>
     <input type="date" id="fromDate"> से <input type="date" id="toDate">
@@ -378,7 +396,13 @@ class MainActivity : AppCompatActivity() {
   </div>
 
   <div class="box">
-    <strong>गूगल टाइमलाइन मैप (प्रत्येक दिन अलग रंग में)</strong>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+      <strong>गूगल टाइमलाइन मैप</strong>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="teal" onclick="drawRoadRoutes()" id="roadBtn">🛣️ सड़क रूट</button>
+        <button onclick="toggleMapLayer()" id="layerBtn">🛰️ सैटेलाइट</button>
+      </div>
+    </div>
     <div id="map"></div>
     <div id="legend" class="legend"></div>
   </div>
@@ -395,9 +419,55 @@ class MainActivity : AppCompatActivity() {
 const API_URL = "__API_URL__";
 const COLORS = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777"];
 let map = L.map("map").setView([23.6352, 79.0815], 12);
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+let streetLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+let satelliteLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 });
+let isSatellite = false;
 let layerGroup = L.layerGroup().addTo(map);
 let latestPoints = [];
+const routeCache = {};
+
+function toggleMapLayer() {
+  const btn = document.getElementById("layerBtn");
+  if (!isSatellite) {
+    map.removeLayer(streetLayer);
+    map.addLayer(satelliteLayer);
+    isSatellite = true;
+    btn.innerText = "🗺️ सामान्य मैप";
+  } else {
+    map.removeLayer(satelliteLayer);
+    map.addLayer(streetLayer);
+    isSatellite = false;
+    btn.innerText = "🛰️ सैटेलाइट";
+  }
+}
+
+async function refreshCurrentLocation() {
+  document.getElementById("currentLocInfo").innerText = "लाइव लोकेशन अनुरोध भेजा जा रहा है...";
+  try {
+    await fetch(API_URL + "?action=request_live");
+  } catch (e) {}
+  setTimeout(function() {
+    loadData();
+  }, 1500);
+}
+
+function renderLatestLocation(pt) {
+  const infoEl = document.getElementById("currentLocInfo");
+  const linkEl = document.getElementById("currentLocLink");
+  if (!pt) {
+    infoEl.innerText = "शीट में अभी तक कोई लोकेशन दर्ज नहीं हुई है।";
+    linkEl.innerHTML = "";
+    return;
+  }
+  const placeName = pt.label ? (pt.label + " — " + pt.address) : pt.address;
+  infoEl.innerHTML =
+    "<strong>स्थान:</strong> " + placeName + "<br>" +
+    "<strong>समय:</strong> " + pt.time + "<br>" +
+    "<strong>दूरी:</strong> " + pt.distanceM + " मीटर";
+  const gmapsUrl = "https://www.google.com/maps?q=" + pt.lat + "," + pt.lng;
+  linkEl.innerHTML = '<a href="' + gmapsUrl + '" target="_blank" style="color:#1d4ed8;font-weight:bold;">Google Maps पर खोलें →</a>';
+  map.setView([pt.lat, pt.lng], 15);
+}
 
 async function loadData() {
   const from = document.getElementById("fromDate").value;
@@ -414,6 +484,7 @@ async function loadData() {
   document.getElementById("customKm").innerText = data.customKm + " km";
 
   latestPoints = data.points || [];
+  renderLatestLocation(data.latestPoint);
   renderTimelineMap(latestPoints);
   renderPointDropdown(latestPoints);
 }
@@ -439,7 +510,7 @@ function renderTimelineMap(points) {
     allLatLngs.push(...latLngs);
 
     if (latLngs.length >= 2) {
-      L.polyline(latLngs, { color: color, weight: 4 }).addTo(layerGroup);
+      L.polyline(latLngs, { color: color, weight: 4, dashArray: "6,6" }).addTo(layerGroup);
     }
 
     dayPts.forEach(pt => {
@@ -459,6 +530,49 @@ function renderTimelineMap(points) {
   if (allLatLngs.length > 0) {
     map.fitBounds(allLatLngs, { padding: [20, 20] });
   }
+}
+
+async function drawRoadRoutes() {
+  if (!latestPoints.length) return;
+  const btn = document.getElementById("roadBtn");
+  btn.innerText = "⏳ रूट...";
+  btn.disabled = true;
+
+  const byDay = {};
+  latestPoints.forEach(p => {
+    if (!byDay[p.dayKey]) byDay[p.dayKey] = [];
+    byDay[p.dayKey].push(p);
+  });
+
+  const days = Object.keys(byDay);
+  for (let idx = 0; idx < days.length; idx++) {
+    const color = COLORS[idx % COLORS.length];
+    const dayPts = byDay[days[idx]];
+    for (let i = 0; i < dayPts.length - 1; i++) {
+      const p1 = dayPts[i];
+      const p2 = dayPts[i + 1];
+      const key = p1.lat + "," + p1.lng + "->" + p2.lat + "," + p2.lng;
+      let coords = routeCache[key];
+      if (!coords) {
+        try {
+          const url = "https://router.project-osrm.org/route/v1/driving/" +
+            p1.lng + "," + p1.lat + ";" + p2.lng + "," + p2.lat + "?overview=full&geometries=geojson";
+          const res = await fetch(url);
+          const json = await res.json();
+          if (json && json.code === "Ok" && json.routes && json.routes[0] && json.routes[0].geometry) {
+            coords = json.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+            routeCache[key] = coords;
+          }
+        } catch (e) {}
+      }
+      if (coords && coords.length >= 2) {
+        L.polyline(coords, { color: color, weight: 4, opacity: 0.95 }).addTo(layerGroup);
+      }
+    }
+  }
+
+  btn.innerText = "🛣️ सड़क रूट";
+  btn.disabled = false;
 }
 
 function renderPointDropdown(points) {
@@ -489,7 +603,7 @@ loadData();
 </body>
 </html>
 """.trimIndent()
-        return htmlTemplate.replace("__API_URL__", scriptUrl)
+        return rawHtml.replace("__API_URL__", scriptUrl)
     }
 
     private fun startAllPermissionChecks() {
